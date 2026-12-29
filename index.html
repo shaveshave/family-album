@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>האלבום המשפחתי</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f6eee1;--card:#fffdf8;--ink:#43332a;--soft:#8a7365;--brick:#9c4a2f;--sage:#6f7f5c;--line:#e4d6c1}
+*{box-sizing:border-box;margin:0;font-family:'Google Sans',Arial,sans-serif}
+body{background:var(--paper) radial-gradient(#e9dcc6 1px,transparent 1px) 0 0/22px 22px;color:var(--ink);font-size:17px;min-height:100vh}
+main{max-width:980px;margin:auto;padding:20px 16px 80px}
+header{text-align:center;padding:14px 0 6px}
+h1{font-size:34px;color:var(--brick)}
+header p{color:var(--soft)}
+h2{font-size:22px;margin:34px 0 16px;display:flex;align-items:center;gap:12px}
+h2::after{content:"";flex:1;border-top:2px dashed var(--line)}
+nav{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+button{font-size:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:30px;padding:10px 20px;cursor:pointer}
+button:hover{border-color:var(--brick)}
+button.main,nav button.on{background:var(--brick);border-color:var(--brick);color:#fff}
+button.link{border:0;background:none;color:var(--soft);text-decoration:underline;padding:6px}
+button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px}
+.pola{background:var(--card);padding:10px 10px 14px;box-shadow:0 4px 14px #5a3c2026;text-align:center;position:relative;transform:rotate(-1.2deg)}
+.pola:nth-child(even){transform:rotate(1.3deg)}
+.pola::before{content:"";position:absolute;top:-9px;left:calc(50% - 30px);width:60px;height:18px;background:#d9c59acc}
+.face{aspect-ratio:1;width:100%;object-fit:cover;display:grid;place-items:center;background:#eadfca;color:var(--brick);font-size:52px}
+.pola b{display:block;font-size:19px;margin-top:8px}
+.pola small{display:block;color:var(--soft)}
+.pola .soon{color:var(--brick);font-weight:500}
+.pola .gift{color:var(--sage);font-weight:500}
+.pola button{margin-top:8px;padding:6px 14px;font-size:15px}
+.empty{text-align:center;color:var(--soft);padding:28px}
+.center{text-align:center;margin-top:20px}
+dialog{border:0;border-radius:16px;padding:22px;width:min(420px,94vw);background:var(--card);color:var(--ink);margin:auto}
+dialog::backdrop{background:#43332a99}
+dialog h3{margin-bottom:6px;color:var(--brick)}
+label{display:block;margin-top:12px;font-weight:500}
+input,select,textarea{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);margin-top:4px}
+input[type=checkbox]{width:auto;margin-left:6px}
+.row{display:flex;gap:8px}
+.checks label{display:inline-block;margin-left:14px;font-weight:400}
+.actions{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:20px}
+details{margin-top:10px;color:var(--soft)}
+#msg{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 22px;border-radius:30px;display:none;z-index:9;max-width:92vw}
+@media (max-width:500px){h1{font-size:27px}}
+.pick{cursor:pointer}
+.pick.on{outline:5px solid var(--sage)}
+</style>
+</head>
+<body>
+<main id="app"><p class="empty">פותחים את האלבום...</p></main>
+<dialog id="dlg"></dialog>
+<div id="msg"></div>
+<script>
+var Q = new URLSearchParams(location.hash.slice(1));
+var BOOT = { k: Q.get('k') || '', g: Q.get('g') || '', p: Q.get('p') || '' };
+var API = 'https://script.google.com/macros/s/AKfycbzq1G1Nscr7FAsg2TIqeI0wxvn3g4W8m5gG8jpIpw2bY1AhqPQZy50mMgqpS10mzdD_/exec';
+window.onhashchange = function () { location.reload(); };
+var S, tab = 'album', photo = '';
+var $ = function (q) { return document.querySelector(q); };
+var app = $('#app'), dlg = $('#dlg');
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function say(t, host) {
+  var m = $('#msg'); (dlg.open ? dlg : document.body).appendChild(m);
+  m.textContent = t; m.style.display = 'block';
+  clearTimeout(say.t); say.t = setTimeout(function () { m.style.display = 'none'; }, 3500);
+}
+function run(action, data) {
+  var remote = API.indexOf('https') === 0;
+  // credentials: omit - בלי עוגיות של גוגל, כדי שהחשבון שמחובר בדפדפן לא ישפיע
+  return fetch(remote ? API : '/api', { method: 'POST', credentials: remote ? 'omit' : 'same-origin', body: JSON.stringify([BOOT.k, action, data || {}]) })
+    .then(function (r) { return r.json(); }, function () { throw new Error('אין חיבור. נסו שוב.'); })
+    .then(function (j) { if (j.error) throw new Error(j.error); return j.result; });
+}
+function fail(e) { say(e.message.replace(/^(Exception|Error):\s*/, '')); }
+
+var LETTERS = [[400,'ת'],[300,'ש'],[200,'ר'],[100,'ק'],[90,'צ'],[80,'פ'],[70,'ע'],[60,'ס'],[50,'נ'],[40,'מ'],[30,'ל'],[20,'כ'],[10,'י'],[9,'ט'],[8,'ח'],[7,'ז'],[6,'ו'],[5,'ה'],[4,'ד'],[3,'ג'],[2,'ב'],[1,'א']];
+function gem(n) {
+  var s = '';
+  n = n % 1000;
+  while (n > 0) {
+    if (n === 15) { s += 'טו'; break; }
+    if (n === 16) { s += 'טז'; break; }
+    var l = LETTERS.filter(function (x) { return x[0] <= n; })[0];
+    s += l[1]; n -= l[0];
+  }
+  return s.length > 1 ? s.slice(0, -1) + '"' + s.slice(-1) : s + "'";
+}
+function face(o, label) {
+  return o.photo ? '<img class="face" src="' + esc(o.photo) + '" alt="' + esc(label) + '">'
+    : '<div class="face">' + esc(String(label).charAt(0)) + '</div>';
+}
+function options(list, sel) {
+  return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(sel) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+}
+function range(a, b) { var r = []; for (var i = a; a <= b ? i <= b : i >= b; a <= b ? i++ : i--) r.push(i); return r; }
+function whenText(d) { return d === 0 ? 'היום!' : d === 1 ? 'מחר' : 'בעוד ' + d + ' ימים'; }
+function find(list, id) { return list.filter(function (x) { return x.id === id; })[0]; }
+
+/* ---------- אלבום ---------- */
+function card(p, upcoming) {
+  var mine = S.admin || p.householdId === S.householdId;
+  return '<article class="pola">' + face(p, p.name) + '<b>' + esc(p.name) + '</b>' +
+    '<small>' + esc(p.dateText) + ' · גיל ' + p.age + '</small>' +
+    '<small class="' + (p.days <= 30 ? 'soon' : '') + '">' + whenText(p.days) + '</small>' +
+    (p.gift ? '<small class="gift">בחירה: ' + esc(p.gift) + '</small>' : p.sentAt ? '<small>ההודעה נשלחה ב-' + esc(p.sentAt) + '</small>' : '') +
+    (S.admin && upcoming ? '<button class="main" data-do="send" data-id="' + p.id + '">שליחת הודעה</button>' : '') +
+    (mine ? '<button class="link" data-do="person" data-id="' + p.id + '">עריכה</button>' : '') + '</article>';
+}
+function album() {
+  var soon = S.people.filter(function (p) { return p.days <= 30; });
+  var h = '<h2>בקרוב אצלנו</h2>' + (soon.length ? '<div class="grid">' + soon.map(function (p) { return card(p, true); }).join('') + '</div>'
+    : '<p class="empty">אין ימי הולדת בחודש הקרוב.</p>');
+  S.households.forEach(function (f) {
+    var list = S.people.filter(function (p) { return p.householdId === f.id; });
+    h += '<h2>משפחת ' + esc(f.name) + '</h2>' + (list.length ? '<div class="grid">' + list.map(function (p) { return card(p, S.admin); }).join('') + '</div>'
+      : '<p class="empty">עדיין אין כאן תמונות.</p>');
+  });
+  if (!S.households.length) h += '<p class="empty">מתחילים בהוספת משפחה, בלשונית "משפחות".</p>';
+  else h += '<p class="center"><button class="main" data-do="person">הוספת ילד או נכד</button></p>';
+  return h;
+}
+function gifts() {
+  var h = '';
+  Object.keys(S.groups).forEach(function (g) {
+    var list = S.gifts.filter(function (x) { return x.groups.indexOf(g) > -1; });
+    h += '<h2>' + S.groups[g] + '</h2>' + (list.length ? '<div class="grid">' + list.map(function (x) {
+      return '<article class="pola">' + face(x, x.name) + '<b>' + esc(x.name) + '</b><button class="link" data-do="gift" data-id="' + x.id + '">עריכה</button></article>';
+    }).join('') + '</div>' : '<p class="empty">אין עדיין מתנות.</p>');
+  });
+  return h + '<p class="center"><button class="main" data-do="gift">הוספת מתנה</button></p>';
+}
+function households() {
+  return '<h2>המשפחות</h2>' + S.households.map(function (f) {
+    return '<p class="center"><b>משפחת ' + esc(f.name) + '</b> ' + esc(f.email || '') +
+      ' <button class="link" data-do="copy" data-id="' + f.id + '">העתקת הקישור שלהם</button>' +
+      '<button class="link" data-do="household" data-id="' + f.id + '">עריכה</button></p>';
+  }).join('') + '<p class="center"><button class="main" data-do="household">הוספת משפחה</button></p>';
+}
+function render() {
+  var nav = S.admin ? '<nav>' + [['album','האלבום'],['gifts','מתנות'],['households','משפחות']].map(function (t) {
+    return '<button data-do="tab" data-id="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+  }).join('') + '</nav>' : '';
+  app.innerHTML = '<header><h1>האלבום המשפחתי שלנו</h1><p>שאף יום הולדת לא יישכח</p></header>' + nav +
+    (tab === 'gifts' ? gifts() : tab === 'households' ? households() : album());
+}
+function load() { return run('boot').then(function (s) { S = s; render(); }); }
+
+/* ---------- טפסים ---------- */
+function form(title, body, save, remove) {
+  dlg.innerHTML = '<form><h3>' + title + '</h3>' + body + '<div class="actions"><span><button class="main" type="submit">' + save.label + '</button> ' +
+    '<button type="button" data-do="close">ביטול</button></span>' + (remove ? '<button type="button" class="link" id="del">מחיקה</button>' : '') + '</div></form>';
+  dlg.querySelector('form').onsubmit = function (e) {
+    e.preventDefault();
+    var b = e.submitter; b.disabled = true;
+    save.run().then(function () { dlg.close(); say(save.done || 'נשמר'); return load(); }).catch(function (err) { b.disabled = false; fail(err); });
+  };
+  if (remove) $('#del').onclick = function () {
+    if (this.textContent !== 'למחוק בטוח?') { this.textContent = 'למחוק בטוח?'; return; }
+    remove().then(function () { dlg.close(); return load(); }).catch(fail);
+  };
+  dlg.showModal();
+}
+/* מקטין תמונה וחותך לריבוע, עד שהיא נכנסת בתא אחד */
+function shrink(file) {
+  return new Promise(function (ok, no) {
+    var img = new Image();
+    img.onload = function () {
+      var side = Math.min(img.width, img.height), size = 420, q = .8, out;
+      var c = document.createElement('canvas');
+      do {
+        c.width = c.height = size;
+        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        out = c.toDataURL('image/jpeg', q);
+        q -= .1; if (q < .4) { q = .8; size -= 60; }
+      } while (out.length > 45000);
+      URL.revokeObjectURL(img.src); ok(out);
+    };
+    img.onerror = function () { no(new Error('לא הצלחתי לקרוא את התמונה. נסו קובץ JPG.')); };
+    img.src = URL.createObjectURL(file);
+  });
+}
+function photoField(current) {
+  photo = current || '';
+  return '<label>תמונה<input type="file" accept="image/*" id="file"></label>';
+}
+function wirePhoto() { $('#file').onchange = function () { if (this.files[0]) shrink(this.files[0]).then(function (d) { photo = d; say('התמונה נקלטה'); }, fail); }; }
+function val(id) { return $('#' + id).value; }
+
+function personForm(id) {
+  var p = find(S.people, id) || { gender:'m', day:1, month:'Tishri', year:S.today.year, householdId:S.householdId || (S.households[0] || {}).id };
+  var months = Object.keys(S.months).map(function (m) { return [m, S.months[m]]; });
+  form(id ? 'עריכת פרטים' : 'ילד או נכד חדש',
+    '<label>שם<input id="name" required value="' + esc(p.name) + '"></label>' +
+    '<label>בן או בת<select id="gender">' + options([['m','בן'],['f','בת']], p.gender) + '</select></label>' +
+    (S.admin ? '<label>משפחה<select id="hh">' + options(S.households.map(function (f) { return [f.id, 'משפחת ' + f.name]; }), p.householdId) + '</select></label>' : '') +
+    '<label>תאריך לידה עברי</label><div class="row">' +
+    '<select id="day" aria-label="יום">' + options(range(1,30).map(function (n) { return [n, gem(n)]; }), p.day) + '</select>' +
+    '<select id="month" aria-label="חודש">' + options(months, p.month) + '</select>' +
+    '<select id="year" aria-label="שנה">' + options(range(S.today.year, S.today.year - 100).map(function (y) { return [y, gem(y)]; }), p.year) + '</select></div>' +
+    '<details><summary>יודעים רק את התאריך הלועזי?</summary><input type="date" id="civil"><label><input type="checkbox" id="evening">הלידה הייתה אחרי השקיעה</label><button type="button" id="conv">המרה לעברי</button></details>' +
+    '<label>מייל (אם ריק, ההודעה תגיע להורים)<input id="email" type="email" value="' + esc(p.email) + '"></label>' + photoField(p.photo),
+    { label:'שמירה', run:function () {
+      return run('savePerson', { id:id, name:val('name'), gender:val('gender'), householdId:S.admin ? val('hh') : S.householdId,
+        day:val('day'), month:val('month'), year:val('year'), email:val('email'), photo:photo });
+    } }, id && function () { return run('removePerson', { id:id }); });
+  wirePhoto();
+  $('#conv').onclick = function () {
+    run('convert', { civil:val('civil'), evening:$('#evening').checked }).then(function (h) {
+      $('#day').value = h.day; $('#month').value = h.month; $('#year').value = h.year; say('התאריך עודכן');
+    }, fail);
+  };
+}
+function giftForm(id) {
+  var g = find(S.gifts, id) || { groups:[] };
+  form(id ? 'עריכת מתנה' : 'מתנה חדשה',
+    '<label>שם המתנה<input id="name" required value="' + esc(g.name) + '"></label><label>למי מתאים?</label><div class="checks">' +
+    Object.keys(S.groups).map(function (k) { return '<label><input type="checkbox" name="g" value="' + k + '"' + (g.groups.indexOf(k) > -1 ? ' checked' : '') + '>' + S.groups[k] + '</label>'; }).join('') +
+    '</div>' + photoField(g.photo),
+    { label:'שמירה', run:function () {
+      return run('saveGift', { id:id, name:val('name'), photo:photo, groups:[].map.call(dlg.querySelectorAll('[name=g]:checked'), function (x) { return x.value; }) });
+    } }, id && function () { return run('removeGift', { id:id }); });
+  wirePhoto();
+}
+function householdForm(id) {
+  var f = find(S.households, id) || {};
+  form(id ? 'עריכת משפחה' : 'משפחה חדשה',
+    '<label>שם המשפחה<input id="name" required value="' + esc(f.name) + '"></label><label>מייל ההורים<input id="email" type="email" value="' + esc(f.email) + '"></label>',
+    { label:'שמירה', run:function () { return run('saveHousehold', { id:id, name:val('name'), email:val('email') }); } });
+}
+function sendForm(id) {
+  var p = find(S.people, id);
+  if (!p) return;
+  run('preview', { id:id }).then(function (v) {
+    form('הודעה ל' + esc(p.name),
+      '<p>' + (v.to ? 'תישלח אל ' + esc(v.to) : 'חסרה כתובת מייל. אפשר להוסיף אצל ההורים או בעריכה.') + '</p>' +
+      '<p>ברשימת המתנות: ' + v.count + '</p><label>ההודעה<textarea id="text" rows="8">' + esc(v.text) + '</textarea></label><p>כפתור לבחירת המתנה יתווסף בסוף.</p>',
+      { label:'שליחה', done:'ההודעה נשלחה', run:function () { return run('send', { id:id, text:val('text') }); } });
+  }, fail);
+}
+
+/* ---------- דף בחירת המתנה ---------- */
+function giftPage() {
+  run('giftPage', { g:BOOT.g }).then(function (d) {
+    var f = d.gender === 'f';
+    function draw() {
+      app.innerHTML = '<header><h1>מזל טוב ' + esc(d.name) + '!</h1><p>לקראת ' + esc(d.dateText) + ', ' + (f ? 'בחרי' : 'בחר') + ' מתנה אחת</p></header><h2>המתנות</h2><div class="grid">' +
+        d.gifts.map(function (x) {
+          return '<article class="pola pick' + (d.chosen === x.id ? ' on' : '') + '">' + face(x, x.name) + '<b>' + esc(x.name) + '</b><button data-do="choose" data-id="' + x.id + '">' +
+            (d.chosen === x.id ? 'זו הבחירה שלי' : (f ? 'בחרי' : 'בחר')) + '</button></article>';
+        }).join('') + '</div>';
+    }
+    draw();
+    giftPage.choose = function (id) { run('choose', { g:BOOT.g, giftId:id }).then(function () { d.chosen = id; draw(); say('הבחירה נשלחה. איזה כיף!'); }, fail); };
+  }, function (e) { app.innerHTML = '<p class="empty">הקישור לא נפתח. ' + esc(e.message.replace(/^(Exception|Error):\s*/, '')) + '</p>'; });
+}
+
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-do]');
+  if (!b) return;
+  var id = b.dataset.id, what = b.dataset.do;
+  if (what === 'tab') { tab = id; render(); }
+  else if (what === 'close') dlg.close();
+  else if (what === 'person') personForm(id);
+  else if (what === 'gift') giftForm(id);
+  else if (what === 'household') householdForm(id);
+  else if (what === 'send') sendForm(id);
+  else if (what === 'choose') giftPage.choose(id);
+  else if (what === 'copy') {
+    var link = find(S.households, id).link;
+    navigator.clipboard.writeText(link).then(function () { say('הקישור הועתק'); }, function () { prompt('הקישור:', link); });
+  }
+});
+if (BOOT.g) giftPage();
+else load().then(function () { if (BOOT.p && S.admin) sendForm(BOOT.p); })
+  .catch(function (e) { app.innerHTML = '<p class="empty">' + esc(e.message.replace(/^(Exception|Error):\s*/, '')) + '</p>'; });
+</script>
+</body>
+</html>
